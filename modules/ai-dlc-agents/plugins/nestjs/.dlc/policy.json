@@ -5,38 +5,94 @@
   "phases": [
     {
       "name": "inception",
-      "agent": "analyst",
-      "skills": [
-        "requirements-to-stories"
-      ],
       "approvalGate": true,
-      "allowedPaths": [
-        "docs"
+      "agents": [
+        {
+          "name": "analyst",
+          "skills": [
+            "requirements-to-stories"
+          ],
+          "allowedPaths": [
+            "docs"
+          ]
+        },
+        {
+          "name": "architect",
+          "skills": [
+            "architecture-design",
+            "api-contract"
+          ],
+          "allowedPaths": [
+            "docs/architecture",
+            "docs/adr"
+          ]
+        }
       ]
     },
     {
       "name": "construction",
-      "agent": "builder",
-      "skills": [
-        "domain-model",
-        "generate-nest-module",
-        "generate-tests"
-      ],
       "approvalGate": true,
-      "allowedPaths": [
-        "src",
-        "test"
+      "agents": [
+        {
+          "name": "builder",
+          "skills": [
+            "domain-model",
+            "generate-nest-module",
+            "generate-tests"
+          ],
+          "allowedPaths": [
+            "src",
+            "test"
+          ]
+        },
+        {
+          "name": "tester",
+          "skills": [
+            "test-plan",
+            "generate-e2e-tests"
+          ],
+          "allowedPaths": [
+            "test",
+            "e2e"
+          ]
+        }
       ]
     },
     {
       "name": "operations",
-      "agent": "reviewer",
-      "skills": [
-        "review-diff"
-      ],
       "approvalGate": false,
-      "allowedPaths": [
-        "docs"
+      "agents": [
+        {
+          "name": "security-reviewer",
+          "skills": [
+            "threat-model",
+            "security-review"
+          ],
+          "allowedPaths": [
+            "docs/security"
+          ]
+        },
+        {
+          "name": "reviewer",
+          "skills": [
+            "review-diff"
+          ],
+          "allowedPaths": [
+            "docs"
+          ]
+        },
+        {
+          "name": "docs-writer",
+          "skills": [
+            "generate-readme",
+            "changelog"
+          ],
+          "allowedPaths": [
+            "docs",
+            "README.md",
+            "CHANGELOG.md"
+          ]
+        }
       ]
     }
   ]

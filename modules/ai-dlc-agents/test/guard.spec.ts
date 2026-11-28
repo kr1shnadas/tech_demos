@@ -29,9 +29,31 @@ const policy: Policy = {
   stack: "nestjs",
   workflow: "nestjs-crud",
   phases: [
-    { name: "inception", agent: "analyst", skills: ["requirements-to-stories"], approvalGate: true, allowedPaths: ["docs"] },
-    { name: "construction", agent: "builder", skills: ["generate-nest-module"], approvalGate: true, allowedPaths: ["src", "test"] },
-    { name: "operations", agent: "reviewer", skills: ["review-diff"], approvalGate: false, allowedPaths: ["docs"] },
+    {
+      name: "inception",
+      approvalGate: true,
+      agents: [
+        { name: "analyst", skills: ["requirements-to-stories"], allowedPaths: ["docs"] },
+        { name: "architect", skills: ["architecture-design", "api-contract"], allowedPaths: ["docs/architecture", "docs/adr"] },
+      ],
+    },
+    {
+      name: "construction",
+      approvalGate: true,
+      agents: [
+        { name: "builder", skills: ["generate-nest-module"], allowedPaths: ["src", "test"] },
+        { name: "tester", skills: ["generate-e2e-tests"], allowedPaths: ["test", "e2e"] },
+      ],
+    },
+    {
+      name: "operations",
+      approvalGate: false,
+      agents: [
+        { name: "security-reviewer", skills: ["security-review"], allowedPaths: ["docs/security"] },
+        { name: "reviewer", skills: ["review-diff"], allowedPaths: ["docs"] },
+        { name: "docs-writer", skills: ["generate-readme", "changelog"], allowedPaths: ["docs", "README.md", "CHANGELOG.md"] },
+      ],
+    },
   ],
 };
 
@@ -50,18 +72,20 @@ describe("guard", () => {
     const source = decide(normalize({ tool_name: "Write", tool_input: { file_path: "src/app.ts" } }, "claude"), policy, state);
     expect(docs.allow).toBe(true);
     expect(source.allow).toBe(false);
-    expect(source.reason).toMatch(/outside the inception paths/);
+    expect(source.reason).toMatch(/outside the paths for analyst/);
   });
 
   it("refuses construction until inception is approved", () => {
     const closed = initialState(policy);
     closed.activePhase = "construction";
+    closed.activeAgent = "builder";
     const denied = decide(normalize({ tool_name: "Edit", tool_input: { file_path: "src/app.ts" } }, "claude"), policy, closed);
     expect(denied.allow).toBe(false);
     expect(denied.reason).toMatch(/until inception is approved/);
 
     const open = initialState(policy);
     open.activePhase = "construction";
+    open.activeAgent = "builder";
     open.approved = ["inception"];
     const allowed = decide(normalize({ tool_name: "Edit", tool_input: { file_path: "src/app.ts" } }, "claude"), policy, open);
     expect(allowed.allow).toBe(true);
@@ -103,6 +127,32 @@ describe("guard", () => {
     const audit = readFileSync(path.join(root, ".dlc", "audit.jsonl"), "utf8");
     expect(audit).toContain("phase.approved");
     expect(audit).toContain("ada");
+  });
+
+  it("enforces the active role's paths", () => {
+    const state = initialState(policy);
+    state.activeAgent = "architect";
+    const adr = decide(normalize({ tool_name: "Write", tool_input: { file_path: "docs/adr/0001.md" } }, "claude"), policy, state);
+    const review = decide(normalize({ tool_name: "Write", tool_input: { file_path: "docs/review.md" } }, "claude"), policy, state);
+    expect(adr.allow).toBe(true);
+    expect(review.allow).toBe(false);
+
+    const builder = { ...state, activePhase: "construction", activeAgent: "builder", approved: ["inception"] };
+    expect(decide(normalize({ tool_name: "Write", tool_input: { file_path: "src/app.ts" } }, "claude"), policy, builder).allow).toBe(true);
+    expect(decide(normalize({ tool_name: "Write", tool_input: { file_path: "e2e/service.e2e.ts" } }, "claude"), policy, builder).allow).toBe(false);
+
+    const tester = { ...builder, activeAgent: "tester" };
+    expect(decide(normalize({ tool_name: "Write", tool_input: { file_path: "e2e/service.e2e.ts" } }, "claude"), policy, tester).allow).toBe(true);
+    expect(decide(normalize({ tool_name: "Write", tool_input: { file_path: "src/app.ts" } }, "claude"), policy, tester).allow).toBe(false);
+
+    const security = { ...state, activePhase: "operations", activeAgent: "security-reviewer", approved: ["inception", "construction"] };
+    expect(decide(normalize({ tool_name: "Write", tool_input: { file_path: "docs/security/review.md" } }, "claude"), policy, security).allow).toBe(true);
+    expect(decide(normalize({ tool_name: "Write", tool_input: { file_path: "src/app.ts" } }, "claude"), policy, security).allow).toBe(false);
+
+    const docs = { ...security, activeAgent: "docs-writer" };
+    expect(decide(normalize({ tool_name: "Write", tool_input: { file_path: "README.md" } }, "claude"), policy, docs).allow).toBe(true);
+    expect(decide(normalize({ tool_name: "Write", tool_input: { file_path: "CHANGELOG.md" } }, "claude"), policy, docs).allow).toBe(true);
+    expect(decide(normalize({ tool_name: "Write", tool_input: { file_path: "src/app.ts" } }, "claude"), policy, docs).allow).toBe(false);
   });
 
   it("speaks each tool's deny shape", () => {

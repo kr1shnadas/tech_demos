@@ -70,13 +70,20 @@ export function notesConfig(
         description: "Three phases that record a note.",
         outputDir: "notes",
         phases: [
-          { phase: "inception", agent: "scribe", skills: ["write-note"], approvalGate: true },
-          { phase: "construction", agent: "scribe", skills: ["write-note"], approvalGate: true },
+          {
+            phase: "inception",
+            approvalGate: true,
+            steps: [{ agent: "scribe", skills: ["write-note"] }],
+          },
+          {
+            phase: "construction",
+            approvalGate: true,
+            steps: [{ agent: "scribe", skills: ["write-note"] }],
+          },
           {
             phase: "operations",
-            agent: "scribe",
-            skills: ["write-note"],
             approvalGate: options.operationsGate ?? false,
+            steps: [{ agent: "scribe", skills: ["write-note"] }],
           },
         ],
       },

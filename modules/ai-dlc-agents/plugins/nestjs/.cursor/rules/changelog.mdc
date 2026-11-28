@@ -1,0 +1,20 @@
+---
+description: Write the changelog entry for this run.
+alwaysApply: false
+---
+
+<!--
+SPDX-License-Identifier: Apache-2.0
+Copyright 2026 Krishna Das
+See NOTICE at the repository root.
+-->
+
+# changelog
+
+Last, after the README.
+
+Write the changelog for this intent.
+Intent:
+{{intent}}
+Prior:
+{{prior}}

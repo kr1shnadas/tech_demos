@@ -10,10 +10,10 @@ import path from "node:path";
 import { PathGuardError } from "./errors.js";
 
 /**
- * Resolves `relativePath` inside `root` and checks the first segment against `allowed`.
- * `allowed` entries are single path segments (`src`, `test`, `docs`). A write under
- * `src/books/books.service.ts` is allowed when `src` is in the list. `..`, absolute
- * paths and a prefix the role was not given are refused.
+ * Resolves `relativePath` inside `root`. An allowed entry matches that path and
+ * anything under it (`docs` allows `docs/stories.md`, `docs/architecture` does not
+ * allow `docs/review.md`, `README.md` matches only that file). `..` and absolute
+ * paths are refused.
  */
 export function resolveSandboxed(root: string, relativePath: string, allowed: readonly string[]): string {
   if (!relativePath || relativePath.includes("\0") || relativePath.includes("\\")) {
@@ -35,8 +35,7 @@ export function resolveSandboxed(root: string, relativePath: string, allowed: re
   if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
     throw new PathGuardError("path must stay inside the output directory.");
   }
-  const prefix = segments[0];
-  if (!prefix || !allowed.includes(prefix)) {
+  if (!allowed.some((entry) => normalized === entry || normalized.startsWith(`${entry}/`))) {
     throw new PathGuardError(`path ${normalized} is outside the allowed paths.`);
   }
   const rootResolved = path.resolve(root);

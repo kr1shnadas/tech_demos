@@ -33,14 +33,17 @@ describe("kit config", () => {
   it("loads the NestJS CRUD example", () => {
     const config = loadKitConfig({ path: example, env: {} });
     expect(config.profile).toBe("startup");
-    expect(config.skills.map((skill) => skill.name)).toEqual([
-      "requirements-to-stories",
-      "domain-model",
-      "generate-nest-module",
-      "generate-tests",
-      "review-diff",
+    expect(config.skills).toHaveLength(13);
+    expect(config.agents.map((agent) => agent.name)).toEqual([
+      "analyst",
+      "builder",
+      "architect",
+      "tester",
+      "reviewer",
+      "security-reviewer",
+      "docs-writer",
     ]);
-    expect(config.agents.map((agent) => agent.name)).toEqual(["analyst", "builder", "reviewer"]);
+    expect(config.workflows[0]?.phases[0]?.steps.map((step) => step.agent)).toEqual(["analyst", "architect"]);
     expect(config.workflows[0]?.name).toBe("nestjs-crud");
     expect(config.workflows[0]?.phases.map((phase) => phase.phase)).toEqual([
       "inception",
@@ -109,7 +112,9 @@ describe("kit config", () => {
           {
             ...config.workflows[0]!,
             phases: config.workflows[0]!.phases.map((phase) =>
-              phase.phase === "inception" ? { ...phase, skills: ["domain-model"] } : phase,
+              phase.phase === "inception"
+                ? { ...phase, steps: [{ agent: "analyst", skills: ["domain-model"] }] }
+                : phase,
             ),
           },
         ],

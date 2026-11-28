@@ -18,9 +18,19 @@ describe("tool install", () => {
   it("validates both skill packs", () => {
     expect(nest.stack).toBe("nestjs");
     expect(nest.workflows[0]?.name).toBe("nestjs-crud");
+    expect(nest.skills).toHaveLength(13);
+    expect(nest.agents).toHaveLength(7);
     expect(nest.skills.map((skill) => skill.name)).toContain("generate-nest-module");
     expect(react.stack).toBe("react");
+    expect(react.skills).toHaveLength(13);
+    expect(react.agents).toHaveLength(7);
+    expect(react.agents.map((agent) => agent.name)).toEqual(nest.agents.map((agent) => agent.name));
     expect(react.skills.map((skill) => skill.name)).toContain("generate-react-view");
+    expect(react.workflows[0]?.phases[2]?.steps.map((step) => step.agent)).toEqual([
+      "security-reviewer",
+      "reviewer",
+      "docs-writer",
+    ]);
     expect(react.workflows[0]?.phases.map((phase) => phase.phase)).toEqual(["inception", "construction", "operations"]);
   });
 
@@ -29,6 +39,9 @@ describe("tool install", () => {
     expect(files[".claude-plugin/plugin.json"]).toContain('"name": "ai-dlc"');
     expect(files[".claude/skills/requirements-to-stories/SKILL.md"]).toContain("name: requirements-to-stories");
     expect(files[".claude/agents/builder.md"]).toContain("tools: Read, Grep, Glob, Write, Edit, Bash");
+    expect(files[".claude/agents/architect.md"]).toContain("docs/architecture");
+    expect(files[".claude/agents/security-reviewer.md"]).not.toContain("Bash");
+    expect(files[".claude/commands/inception.md"]).toContain("handoff --agent architect");
     expect(files[".claude/commands/inception.md"]).toContain("pnpm dlc approve --phase inception");
     expect(files[".claude/settings.json"]).toContain("PreToolUse");
     expect(files[".dlc/engine.mjs"]).toContain("blocked a risky shell command");

@@ -68,10 +68,18 @@ describe("http surface", () => {
     expect(body.status).toBe("completed");
     expect(body.phases.flatMap((phase) => phase.steps).map((step) => step.skill)).toEqual([
       "requirements-to-stories",
+      "architecture-design",
+      "api-contract",
       "domain-model",
       "generate-nest-module",
       "generate-tests",
+      "test-plan",
+      "generate-e2e-tests",
+      "threat-model",
+      "security-review",
       "review-diff",
+      "generate-readme",
+      "changelog",
     ]);
 
     const listed = await request(app.getHttpServer()).get("/api/runs").expect(200);

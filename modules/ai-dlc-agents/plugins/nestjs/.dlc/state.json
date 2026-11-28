@@ -1,5 +1,6 @@
 {
   "activePhase": "inception",
+  "activeAgent": "analyst",
   "approved": [],
   "profile": "startup",
   "workflow": "nestjs-crud"

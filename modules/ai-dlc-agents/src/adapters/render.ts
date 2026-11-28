@@ -189,7 +189,10 @@ ${commandBody(phase.name, policy)}
 `;
   }
   for (const agent of config.agents) {
-    const tools = agent.guardrails.allowedPaths.includes("src") ? ["read", "search", "edit", "execute"] : ["read", "search", "edit"];
+    const shell = agent.guardrails.allowedPaths.some(
+      (entry) => entry === "src" || entry === "test" || entry === "e2e" || entry.startsWith("src/"),
+    );
+    const tools = shell ? ["read", "search", "edit", "execute"] : ["read", "search", "edit"];
     files[`.github/agents/${agent.name}.md`] = `---
 name: ${agent.name}
 description: ${yamlQuote(agent.role)}. ${yamlQuote(agent.systemPrompt)}
@@ -278,8 +281,12 @@ Allowed tools: ${skill.allowedTools.length ? skill.allowedTools.join(", ") : "no
 }
 
 function claudeAgent(agent: AgentSpec, policy: Policy): string {
-  const writes = agent.guardrails.allowedPaths.includes("src");
-  const tools = writes ? ["Read", "Grep", "Glob", "Write", "Edit", "Bash"] : ["Read", "Grep", "Glob", "Write", "Edit"];
+  const shell = agent.guardrails.allowedPaths.some(
+    (entry) => entry === "src" || entry === "test" || entry === "e2e" || entry.startsWith("src/"),
+  );
+  const tools = shell
+    ? ["Read", "Grep", "Glob", "Write", "Edit", "Bash"]
+    : ["Read", "Grep", "Glob", "Write", "Edit"];
   return `---
 name: ${agent.name}
 description: ${yamlQuote(agent.role)}. ${yamlQuote(agent.systemPrompt)}
@@ -293,7 +300,7 @@ ${agentBody(agent, policy)}
 }
 
 function agentBody(agent: AgentSpec, policy: Policy): string {
-  const phases = policy.phases.filter((phase) => phase.agent === agent.name);
+  const phases = policy.phases.filter((phase) => phase.agents.some((item) => item.name === agent.name));
   return `# ${agent.role}
 
 ${agent.systemPrompt}
@@ -322,12 +329,20 @@ This command is for ${tool}.
 function commandBody(phase: string, policy: Policy): string {
   const spec = policy.phases.find((item) => item.name === phase);
   if (!spec) return `Phase ${phase} is not in this workflow.`;
+  const roles = spec.agents
+    .map((item, index) => {
+      const handoff = spec.agents[index + 1]
+        ? ` Then run \`pnpm dlc handoff --agent ${spec.agents[index + 1]?.name} --actor <name>\`.`
+        : "";
+      return `${index + 1}. ${item.name}: ${item.skills.join(", ")}. Writes: ${item.allowedPaths.join(", ")}.${handoff}`;
+    })
+    .join("\n");
   return `# ${phase}
 
-Use the ${spec.agent} role and these skills: ${spec.skills.join(", ")}.
-Write only under: ${spec.allowedPaths.join(", ")}.
+Run these roles in order. The guard allows writes only for the active role.
+${roles}
 Read \`.dlc/state.json\`. The active phase must be ${phase}.
-When the work is ready, stop. Ask a person to run \`pnpm dlc approve --phase ${phase} --actor <name>\`.
+When every role is done, stop. Ask a person to run \`pnpm dlc approve --phase ${phase} --actor <name>\`.
 Do not start the next phase in this turn.
 ${spec.approvalGate ? "This phase has an approval gate." : "This phase has no gate of its own, but earlier gates still apply."}
 `;
@@ -350,7 +365,10 @@ Hooks in \`.cursor/hooks.json\` deny a write outside the active phase, a risky s
 function overview(config: KitConfig, policy: Policy): string {
   const lines = policy.phases.map((phase) => {
     const gate = phase.approvalGate ? "approval gate" : "no gate";
-    return `- ${phase.name} (${phase.agent}, ${gate}): ${phase.skills.join(", ")}. Writes: ${phase.allowedPaths.join(", ")}.`;
+    const roles = phase.agents
+      .map((item) => `${item.name} (${item.skills.join(", ")} writes ${item.allowedPaths.join(", ")})`)
+      .join("; ");
+    return `- ${phase.name} (${gate}): ${roles}.`;
   });
   return `Stack: ${policy.stack}. Profile: ${config.profile}. Workflow: ${policy.workflow}.
 

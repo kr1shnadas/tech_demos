@@ -53,12 +53,22 @@ Shipped copies, so you can install without running the command, are `plugins/nes
 
 Skill packs:
 
-| Stack | Workflow | Construction skills | Write prefixes |
+| Stack | Workflow | Roles, in phase order | Skills |
 | --- | --- | --- | --- |
-| `nestjs` | `nestjs-crud` | `domain-model`, `generate-nest-module`, `generate-tests` | `src`, `test` |
-| `react` | `react-ui` | `component-model`, `generate-react-view`, `generate-react-tests` | `src`, `test` |
+| `nestjs` | `nestjs-crud` | inception: analyst, architect. construction: builder, tester. operations: security-reviewer, reviewer, docs-writer | 13, including `api-contract` (OpenAPI) and `generate-e2e-tests` (supertest) |
+| `react` | `react-ui` | the same order | 13, including `api-contract` (props and state) and `generate-e2e-tests` (Playwright) |
 
-Both packs use `requirements-to-stories` in inception and `review-diff` in operations. Inception writes under `docs`. The analyst does not receive a shell tool in the Claude Code subagent file. The builder does.
+| Role | Skills | Writes |
+| --- | --- | --- |
+| analyst | `requirements-to-stories` | `docs` |
+| architect | `architecture-design`, `api-contract` | `docs/architecture`, `docs/adr` |
+| builder | NestJS: `domain-model`, `generate-nest-module`, `generate-tests`. React: `component-model`, `generate-react-view`, `generate-react-tests` | `src`, `test` |
+| tester | `test-plan`, `generate-e2e-tests` | NestJS: `test`, `e2e`. React: `src/__tests__`, `e2e` |
+| security-reviewer | `threat-model`, `security-review` | `docs/security` only. Reads of `src` stay allowed. Writes there do not |
+| reviewer | `review-diff` | `docs` |
+| docs-writer | `generate-readme`, `changelog` | `docs`, `README.md`, `CHANGELOG.md` |
+
+The guard uses the active role, not the union of the phase. `pnpm dlc handoff --agent architect` moves inception from the analyst to the architect. A write outside that role's paths is denied. The analyst does not receive a shell tool in the Claude Code subagent file. The builder and the tester do. The security reviewer does not.
 
 ## Setup
 
@@ -194,10 +204,22 @@ const config = defineKitConfig({
       name: "notes",
       description: "Three phases that record a note.",
       outputDir: "notes",
-      phases: [
-        { phase: "inception", agent: "scribe", skills: ["write-note"], approvalGate: true },
-        { phase: "construction", agent: "scribe", skills: ["write-note"], approvalGate: false },
-        { phase: "operations", agent: "scribe", skills: ["write-note"], approvalGate: false },
+        phases: [
+        {
+          phase: "inception",
+          approvalGate: true,
+          steps: [{ agent: "scribe", skills: ["write-note"] }],
+        },
+        {
+          phase: "construction",
+          approvalGate: false,
+          steps: [{ agent: "scribe", skills: ["write-note"] }],
+        },
+        {
+          phase: "operations",
+          approvalGate: false,
+          steps: [{ agent: "scribe", skills: ["write-note"] }],
+        },
       ],
     },
   ],
@@ -237,7 +259,7 @@ A workflow has to list inception, construction and operations, in that order. A 
 | `agents[].guardrails.allowedPaths` | `string[]` | none | One path segment each, such as `src`. Writes must start with one of them |
 | `agents[].guardrails.maxTokens` | `number` | none | A reply over this budget fails the phase |
 | `agents[].guardrails.maxSteps` | `number` | none | Model calls, tool calls and file writes in one phase. The counter resets each phase |
-| `workflows[].phases` | three phases | none | Inception, then construction, then operations |
+| `workflows[].phases` | three phases | none | Inception, then construction, then operations. Each phase has `steps`, an ordered list of `{ agent, skills }` |
 | `workflows[].phases[].approvalGate` | `boolean` | none | Startup stops here when this is true. Regulated stops either way |
 | `workflows[].outputDir` | `string` | none | Directory under `outputRoot`. Each run gets its own folder inside it |
 | `provider.kind` | `"mock" \| "openai-compatible"` | `mock` | Process default. The demo forces the mock |

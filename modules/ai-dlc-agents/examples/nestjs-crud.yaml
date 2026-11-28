@@ -165,6 +165,206 @@ skills:
       Prior:
       {{prior}}
     allowedTools: [write_file, list_files]
+  - name: architecture-design
+    description: Record module boundaries, the data flow, and an ADR.
+    whenToUse: After the units of work exist and before a contract is written.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [boundaries, flows]
+      properties:
+        boundaries:
+          type: array
+        flows:
+          type: array
+    promptTemplate: |
+      Design the module boundaries and data flow for this intent.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: [write_file]
+  - name: api-contract
+    description: Write an OpenAPI contract for the service.
+    whenToUse: After the architecture note exists and before construction starts.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [format, path]
+      properties:
+        format:
+          type: string
+        path:
+          type: string
+    promptTemplate: |
+      Write the OpenAPI contract for this intent.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: [write_file]
+  - name: test-plan
+    description: List the cases the service test and the end-to-end test must cover.
+    whenToUse: After the module files exist and before the end-to-end test is written.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [cases]
+      properties:
+        cases:
+          type: array
+    promptTemplate: |
+      Write the test plan for this intent.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: [write_file]
+  - name: generate-e2e-tests
+    description: Write a supertest end-to-end test for the service.
+    whenToUse: After the test plan exists.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [runner, files]
+      properties:
+        runner:
+          type: string
+        files:
+          type: array
+    promptTemplate: |
+      Write a supertest end-to-end test for this intent.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: [write_file]
+  - name: threat-model
+    description: Record a STRIDE threat model.
+    whenToUse: At the start of operations, before the diff review.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [stride]
+      properties:
+        stride:
+          type: array
+    promptTemplate: |
+      Write a STRIDE threat model for this intent.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: [write_file]
+  - name: security-review
+    description: Review the OWASP Top 10, secrets, and dependencies. Accessibility is out of scope.
+    whenToUse: After the threat model and before the diff review.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [verdict, findings]
+      properties:
+        verdict:
+          type: string
+        findings:
+          type: array
+    promptTemplate: |
+      Review secrets, dependencies, and the OWASP Top 10 for this intent.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: [write_file]
+  - name: generate-readme
+    description: Write the project README.
+    whenToUse: After the review, when the reader still needs a front page.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+    promptTemplate: |
+      Write the README for this intent.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: [write_file]
+  - name: changelog
+    description: Write the changelog entry for this run.
+    whenToUse: Last, after the README.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+    promptTemplate: |
+      Write the changelog for this intent.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: [write_file]
 agents:
   - name: analyst
     role: Analyst
@@ -186,6 +386,26 @@ agents:
       allowedPaths: [src, test]
       maxTokens: 8192
       maxSteps: 24
+  - name: architect
+    role: Architect
+    provider: mock
+    modelId: mock-deterministic
+    systemPrompt: You record module boundaries, the data flow, an ADR, and the OpenAPI contract. You do not write service code.
+    skills: [architecture-design, api-contract]
+    guardrails:
+      allowedPaths: [docs/architecture, docs/adr]
+      maxTokens: 4096
+      maxSteps: 8
+  - name: tester
+    role: Tester
+    provider: mock
+    modelId: mock-deterministic
+    systemPrompt: You write the test plan and a supertest end-to-end test. You do not change the service.
+    skills: [test-plan, generate-e2e-tests]
+    guardrails:
+      allowedPaths: [test, e2e]
+      maxTokens: 4096
+      maxSteps: 8
   - name: reviewer
     role: Reviewer
     provider: mock
@@ -196,20 +416,51 @@ agents:
       allowedPaths: [docs]
       maxTokens: 2048
       maxSteps: 8
+  - name: security-reviewer
+    role: Security reviewer
+    provider: mock
+    modelId: mock-deterministic
+    systemPrompt: You write a STRIDE threat model and a security review of the OWASP Top 10, secrets, and dependencies. You do not change source files. Accessibility is out of scope.
+    skills: [threat-model, security-review]
+    guardrails:
+      allowedPaths: [docs/security]
+      maxTokens: 4096
+      maxSteps: 8
+  - name: docs-writer
+    role: Docs writer
+    provider: mock
+    modelId: mock-deterministic
+    systemPrompt: You write the README and the changelog. You do not change source files.
+    skills: [generate-readme, changelog]
+    guardrails:
+      allowedPaths: [docs, README.md, CHANGELOG.md]
+      maxTokens: 4096
+      maxSteps: 8
 workflows:
   - name: nestjs-crud
     description: Inception, construction and operations for a NestJS CRUD service.
     outputDir: nestjs-crud
     phases:
       - phase: inception
-        agent: analyst
-        skills: [requirements-to-stories]
         approvalGate: true
+        steps:
+          - agent: analyst
+            skills: [requirements-to-stories]
+          - agent: architect
+            skills: [architecture-design, api-contract]
       - phase: construction
-        agent: builder
-        skills: [domain-model, generate-nest-module, generate-tests]
         approvalGate: true
+        steps:
+          - agent: builder
+            skills: [domain-model, generate-nest-module, generate-tests]
+          - agent: tester
+            skills: [test-plan, generate-e2e-tests]
       - phase: operations
-        agent: reviewer
-        skills: [review-diff]
         approvalGate: false
+        steps:
+          - agent: security-reviewer
+            skills: [threat-model, security-review]
+          - agent: reviewer
+            skills: [review-diff]
+          - agent: docs-writer
+            skills: [generate-readme, changelog]

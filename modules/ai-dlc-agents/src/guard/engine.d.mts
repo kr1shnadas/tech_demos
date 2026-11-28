@@ -1,9 +1,13 @@
+export interface PolicyAgent {
+  name: string;
+  skills: string[];
+  allowedPaths: string[];
+}
+
 export interface PolicyPhase {
   name: string;
-  agent: string;
-  skills: string[];
   approvalGate: boolean;
-  allowedPaths: string[];
+  agents: PolicyAgent[];
 }
 
 export interface Policy {
@@ -15,6 +19,7 @@ export interface Policy {
 
 export interface PhaseState {
   activePhase: string;
+  activeAgent: string;
   approved: string[];
   profile: string;
   workflow: string;
@@ -40,6 +45,7 @@ export function readState(root: string): PhaseState;
 export function writeState(root: string, state: PhaseState): void;
 export function initialState(policy: Policy): PhaseState;
 export function approvePhase(root: string, phase: string, actor: string): PhaseState;
+export function handoff(root: string, agent: string, actor: string): PhaseState;
 export function appendAudit(root: string, entry: Record<string, unknown>): { seq: number; line: string };
 export function normalize(payload: unknown, tool?: string): GuardEvent;
 export function decide(event: GuardEvent, policy: Policy, state: PhaseState): GuardDecision;

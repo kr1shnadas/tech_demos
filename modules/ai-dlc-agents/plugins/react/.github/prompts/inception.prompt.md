@@ -11,10 +11,11 @@ See NOTICE at the repository root.
 
 # inception
 
-Use the analyst role and these skills: requirements-to-stories.
-Write only under: docs.
+Run these roles in order. The guard allows writes only for the active role.
+1. analyst: requirements-to-stories. Writes: docs. Then run `pnpm dlc handoff --agent architect --actor <name>`.
+2. architect: architecture-design, api-contract. Writes: docs/architecture, docs/adr.
 Read `.dlc/state.json`. The active phase must be inception.
-When the work is ready, stop. Ask a person to run `pnpm dlc approve --phase inception --actor <name>`.
+When every role is done, stop. Ask a person to run `pnpm dlc approve --phase inception --actor <name>`.
 Do not start the next phase in this turn.
 This phase has an approval gate.
 

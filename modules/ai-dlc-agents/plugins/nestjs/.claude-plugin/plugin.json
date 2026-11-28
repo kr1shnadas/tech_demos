@@ -12,7 +12,11 @@
   "agents": [
     "./.claude/agents/analyst.md",
     "./.claude/agents/builder.md",
-    "./.claude/agents/reviewer.md"
+    "./.claude/agents/architect.md",
+    "./.claude/agents/tester.md",
+    "./.claude/agents/reviewer.md",
+    "./.claude/agents/security-reviewer.md",
+    "./.claude/agents/docs-writer.md"
   ],
   "hooks": "./.claude/hooks/hooks.json"
 }

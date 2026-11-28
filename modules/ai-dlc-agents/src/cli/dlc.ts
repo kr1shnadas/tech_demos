@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { renderInstall, toolNames, type ToolName } from "../adapters/render.js";
-import { approvePhase, readState } from "../guard/engine.mjs";
+import { approvePhase, handoff, readState } from "../guard/engine.mjs";
 import { isStackName, loadStack, stackNames, type StackName } from "../stacks/catalog.js";
 
 const { values, positionals } = parseArgs({
@@ -22,6 +22,7 @@ const { values, positionals } = parseArgs({
     profile: { type: "string", default: "startup" },
     out: { type: "string", default: "." },
     phase: { type: "string" },
+    agent: { type: "string" },
     actor: { type: "string", default: "operator" },
     root: { type: "string", default: "." },
   },
@@ -51,6 +52,11 @@ if (command === "init") {
   if (!phase) throw new Error("approve needs --phase inception, construction, or operations.");
   const state = approvePhase(path.resolve(values.root ?? "."), phase, values.actor ?? "operator");
   console.log(`active phase is now ${state.activePhase}`);
+} else if (command === "handoff") {
+  const agent = values.agent;
+  if (!agent) throw new Error("handoff needs --agent.");
+  const state = handoff(path.resolve(values.root ?? "."), agent, values.actor ?? "operator");
+  console.log(`active role is now ${state.activeAgent}`);
 } else if (command === "status") {
   const state = readState(path.resolve(values.root ?? "."));
   console.log(JSON.stringify(state, null, 2));
@@ -64,7 +70,7 @@ if (command === "init") {
     });
   });
 } else {
-  throw new Error("commands: init, approve, status, mcp.");
+  throw new Error("commands: init, approve, handoff, status, mcp.");
 }
 
 function readTools(value: string): ToolName[] {

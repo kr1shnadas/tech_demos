@@ -72,8 +72,10 @@ export function writeState(root, state) {
 }
 
 export function initialState(policy) {
+  const phase = policy.phases[0];
   return {
-    activePhase: policy.phases[0]?.name ?? "inception",
+    activePhase: phase?.name ?? "inception",
+    activeAgent: phase?.agents?.[0]?.name ?? "",
     approved: [],
     profile: policy.profile,
     workflow: policy.workflow,
@@ -96,8 +98,12 @@ export function approvePhase(root, phase, actor) {
     }
   }
   if (!state.approved.includes(phase)) state.approved.push(phase);
-  const next = phaseOrder[index + 1];
-  state.activePhase = next && policy.phases.some((item) => item.name === next) ? next : phase;
+  const nextName = phaseOrder[index + 1];
+  const next = policy.phases.find((item) => item.name === nextName);
+  if (next) {
+    state.activePhase = next.name;
+    state.activeAgent = next.agents[0]?.name ?? "";
+  }
   writeState(root, state);
   appendAudit(root, {
     actor,
@@ -106,6 +112,29 @@ export function approvePhase(root, phase, actor) {
     decision: "allow",
     reason: `approved ${phase}`,
     inputHash: sha256({ phase, actor }),
+    outputHash: sha256(state),
+  });
+  return state;
+}
+
+export function handoff(root, agentName, actor) {
+  const policy = readPolicy(root);
+  const state = readState(root);
+  const phase = policy.phases.find((item) => item.name === state.activePhase);
+  const names = phase?.agents?.map((item) => item.name) ?? [];
+  const current = names.indexOf(state.activeAgent);
+  const next = names.indexOf(agentName);
+  if (next < 0) throw new Error(`${agentName} is not a role in ${state.activePhase}.`);
+  if (next !== current + 1) throw new Error(`handoff to ${agentName} is out of order.`);
+  state.activeAgent = agentName;
+  writeState(root, state);
+  appendAudit(root, {
+    actor,
+    action: "agent.handoff",
+    phase: state.activePhase,
+    decision: "allow",
+    reason: `handed off to ${agentName}`,
+    inputHash: sha256({ phase: state.activePhase, agent: agentName, actor }),
     outputHash: sha256(state),
   });
   return state;
@@ -145,13 +174,21 @@ export function decide(event, policy, state) {
   if (!phase) return { allow: false, reason: "no active phase is configured." };
   const closed = closedReason(policy, state, phase);
   if (closed) return { allow: false, reason: closed };
-  if (!pathAllowed(event.filePath, phase.allowedPaths)) {
+  const agent = agentFor(phase, state);
+  if (!agent) return { allow: false, reason: "no active role is configured." };
+  if (!pathAllowed(event.filePath, agent.allowedPaths)) {
     return {
       allow: false,
-      reason: `${event.filePath || "that path"} is outside the ${phase.name} paths (${phase.allowedPaths.join(", ")}).`,
+      reason: `${event.filePath || "that path"} is outside the paths for ${agent.name}.`,
     };
   }
   return { allow: true, reason: "allowed." };
+}
+
+function agentFor(phase, state) {
+  const agents = phase.agents ?? [];
+  const name = state.activeAgent || agents[0]?.name;
+  return agents.find((item) => item.name === name) ?? agents[0];
 }
 
 export function isRiskyCommand(command) {
@@ -160,12 +197,16 @@ export function isRiskyCommand(command) {
 
 export function pathAllowed(filePath, allowed) {
   if (!filePath) return false;
-  const normalized = filePath.replaceAll("\\", "/");
-  if (normalized.startsWith("/") || normalized.startsWith("../") || normalized === ".." || normalized.includes("/../")) {
+  const normalized = filePath.replaceAll("\\", "/").replace(/^\.\//, "");
+  if (
+    normalized.startsWith("/") ||
+    normalized.startsWith("../") ||
+    normalized === ".." ||
+    normalized.includes("/../")
+  ) {
     return false;
   }
-  const prefix = normalized.split("/")[0];
-  return Boolean(prefix && allowed.includes(prefix));
+  return allowed.some((entry) => normalized === entry || normalized.startsWith(`${entry}/`));
 }
 
 export function formatResponse(tool, decision) {

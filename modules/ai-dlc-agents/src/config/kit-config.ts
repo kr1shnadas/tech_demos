@@ -63,7 +63,12 @@ const skillSchema = z
 const guardrailsSchema = z
   .object({
     allowedPaths: z
-      .array(z.string().regex(/^[a-z][a-z0-9-]{0,30}$/, "must be a single path segment"))
+      .array(
+        z
+          .string()
+          .regex(/^[A-Za-z0-9_][A-Za-z0-9_./-]{0,80}$/, "must be a relative path")
+          .refine((value) => !value.split("/").includes("..") && !value.endsWith("/"), "must not contain .."),
+      )
       .min(1)
       .max(20),
     maxTokens: z.number().int().min(1).max(128000),
@@ -85,12 +90,18 @@ const agentSchema = z
   })
   .strict();
 
+const phaseStepSchema = z
+  .object({
+    agent: nameSchema,
+    skills: z.array(nameSchema).min(1).max(20),
+  })
+  .strict();
+
 const phaseSchema = z
   .object({
     phase: z.enum(phaseOrder),
-    agent: nameSchema,
-    skills: z.array(nameSchema).min(1).max(20),
     approvalGate: z.boolean(),
+    steps: z.array(phaseStepSchema).min(1).max(8),
   })
   .strict();
 
@@ -395,29 +406,40 @@ function refineKit(config: KitConfig, ctx: z.RefinementCtx): void {
           message: `workflow ${workflow.name} must list inception, construction and operations in that order.`,
         });
       }
-      const agent = agents.get(phase.agent);
-      if (!agent) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["workflows"],
-          message: `workflow ${workflow.name} names unknown agent ${phase.agent}.`,
-        });
-        return;
-      }
-      if (new Set(phase.skills).size !== phase.skills.length) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["workflows"],
-          message: `phase ${phase.phase} lists a skill twice.`,
-        });
-      }
-      for (const skillName of phase.skills) {
-        if (!agent.skills.includes(skillName)) {
+      const seenAgents = new Set<string>();
+      for (const step of phase.steps) {
+        if (seenAgents.has(step.agent)) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
             path: ["workflows"],
-            message: `phase ${phase.phase} uses skill ${skillName}, which is not assigned to ${agent.name}.`,
+            message: `phase ${phase.phase} lists ${step.agent} twice.`,
           });
+        }
+        seenAgents.add(step.agent);
+        const agent = agents.get(step.agent);
+        if (!agent) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["workflows"],
+            message: `workflow ${workflow.name} names unknown agent ${step.agent}.`,
+          });
+          continue;
+        }
+        if (new Set(step.skills).size !== step.skills.length) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["workflows"],
+            message: `phase ${phase.phase} lists a skill twice.`,
+          });
+        }
+        for (const skillName of step.skills) {
+          if (!agent.skills.includes(skillName)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["workflows"],
+              message: `phase ${phase.phase} uses skill ${skillName}, which is not assigned to ${step.agent}.`,
+            });
+          }
         }
       }
     });

@@ -22,24 +22,27 @@ export function policyFromConfig(config: KitConfig): Policy {
     profile: config.profile,
     stack: config.stack ?? "nestjs",
     workflow: workflow.name,
-    phases: workflow.phases.map((phase) => {
-      const agent = config.agents.find((item) => item.name === phase.agent);
-      if (!agent) throw new Error(`phase ${phase.phase} names unknown agent ${phase.agent}.`);
-      return {
-        name: phase.phase,
-        agent: agent.name,
-        skills: [...phase.skills],
-        approvalGate: forceGates || phase.approvalGate,
-        allowedPaths: [...agent.guardrails.allowedPaths],
-      };
-    }),
+    phases: workflow.phases.map((phase) => ({
+      name: phase.phase,
+      approvalGate: forceGates || phase.approvalGate,
+      agents: phase.steps.map((step) => {
+        const agent = config.agents.find((item) => item.name === step.agent);
+        if (!agent) throw new Error(`phase ${phase.phase} names unknown agent ${step.agent}.`);
+        return {
+          name: agent.name,
+          skills: [...step.skills],
+          allowedPaths: [...agent.guardrails.allowedPaths],
+        };
+      }),
+    })),
   };
 }
 
 export function freshState(policy: Policy): PhaseState {
-  const first = policy.phases[0]?.name ?? "inception";
+  const first = policy.phases[0];
   return {
-    activePhase: first,
+    activePhase: first?.name ?? "inception",
+    activeAgent: first?.agents[0]?.name ?? "",
     approved: [],
     profile: policy.profile,
     workflow: policy.workflow,

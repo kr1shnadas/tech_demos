@@ -147,7 +147,7 @@ export class WorkflowOrchestrator {
       phaseIndex: 0,
       phases: workflow.phases.map((phase) => ({
         phase: phase.phase,
-        agent: phase.agent,
+        agent: phase.steps[0]?.agent ?? "",
         status: "pending",
         steps: [],
       })),
@@ -253,13 +253,14 @@ export class WorkflowOrchestrator {
         if (state.status !== "pending") break;
         state.status = "running";
         run.updatedAt = this.stamp();
+        const lead = phase.steps[0]?.agent ?? "orchestrator";
         this.record(profile, {
-          actor: phase.agent,
+          actor: lead,
           action: "phase.start",
           runId: run.id,
           workflow: run.workflow,
           phase: phase.phase,
-          inputHash: sha256({ phase: phase.phase, agent: phase.agent }),
+          inputHash: sha256({ phase: phase.phase, agent: lead }),
           outputHash: sha256({ status: "running" }),
         });
         await this.executePhase(run, phase, state, profile);
@@ -280,7 +281,7 @@ export class WorkflowOrchestrator {
         }
         state.status = "completed";
         this.record(profile, {
-          actor: phase.agent,
+          actor: phase.steps.at(-1)?.agent ?? "orchestrator",
           action: "phase.completed",
           runId: run.id,
           workflow: run.workflow,
@@ -313,7 +314,20 @@ export class WorkflowOrchestrator {
     state: PhaseState,
     profile: ProfileSpec,
   ): Promise<void> {
-    const agent = this.agent(phase.agent);
+    for (const step of phase.steps) {
+      await this.executeAgent(run, phase, state, profile, step.agent, step.skills);
+    }
+  }
+
+  private async executeAgent(
+    run: RunBody,
+    phase: PhaseSpec,
+    state: PhaseState,
+    profile: ProfileSpec,
+    agentName: string,
+    skillNames: readonly string[],
+  ): Promise<void> {
+    const agent = this.agent(agentName);
     let steps = 0;
     const consume = () => {
       steps += 1;
@@ -321,7 +335,7 @@ export class WorkflowOrchestrator {
         throw new GuardrailError(`${agent.name} exceeded max steps (${agent.guardrails.maxSteps}).`);
       }
     };
-    for (const skillName of phase.skills) {
+    for (const skillName of skillNames) {
       const skill = this.skill(skillName);
       const input: SkillInput = { intent: run.intent, prior: run.artifacts };
       assertMatchesSchema(input, skill.inputSchema, `${skill.name} input`);
