@@ -1,0 +1,20 @@
+---
+description: Write a supertest end-to-end test for the service.
+alwaysApply: false
+---
+
+<!--
+SPDX-License-Identifier: Apache-2.0
+Copyright 2026 Krishna Das
+See NOTICE at the repository root.
+-->
+
+# generate-e2e-tests
+
+After the test plan exists.
+
+Write a supertest end-to-end test for this intent.
+Intent:
+{{intent}}
+Prior:
+{{prior}}

@@ -1,0 +1,99 @@
+{
+  "profile": "startup",
+  "stack": "react",
+  "workflow": "react-ui",
+  "phases": [
+    {
+      "name": "inception",
+      "approvalGate": true,
+      "agents": [
+        {
+          "name": "analyst",
+          "skills": [
+            "requirements-to-stories"
+          ],
+          "allowedPaths": [
+            "docs"
+          ]
+        },
+        {
+          "name": "architect",
+          "skills": [
+            "architecture-design",
+            "api-contract"
+          ],
+          "allowedPaths": [
+            "docs/architecture",
+            "docs/adr"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "construction",
+      "approvalGate": true,
+      "agents": [
+        {
+          "name": "builder",
+          "skills": [
+            "component-model",
+            "generate-react-view",
+            "generate-react-tests"
+          ],
+          "allowedPaths": [
+            "src",
+            "test"
+          ]
+        },
+        {
+          "name": "tester",
+          "skills": [
+            "test-plan",
+            "generate-e2e-tests"
+          ],
+          "allowedPaths": [
+            "src/__tests__",
+            "e2e"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "operations",
+      "approvalGate": false,
+      "agents": [
+        {
+          "name": "security-reviewer",
+          "skills": [
+            "threat-model",
+            "security-review"
+          ],
+          "allowedPaths": [
+            "docs/security"
+          ]
+        },
+        {
+          "name": "reviewer",
+          "skills": [
+            "review-diff"
+          ],
+          "allowedPaths": [
+            "docs"
+          ]
+        },
+        {
+          "name": "docs-writer",
+          "skills": [
+            "generate-readme",
+            "changelog"
+          ],
+          "allowedPaths": [
+            "docs",
+            "README.md",
+            "CHANGELOG.md"
+          ]
+        }
+      ]
+    }
+  ]
+}

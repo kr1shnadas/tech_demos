@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "dlc": {
+      "command": "node",
+      "args": [
+        ".dlc/mcp.mjs"
+      ]
+    }
+  }
+}

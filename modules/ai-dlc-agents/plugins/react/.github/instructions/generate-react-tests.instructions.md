@@ -1,0 +1,21 @@
+---
+applyTo: "**/*.{ts,tsx,js,jsx,md}"
+---
+
+<!--
+SPDX-License-Identifier: Apache-2.0
+Copyright 2026 Krishna Das
+See NOTICE at the repository root.
+-->
+
+# generate-react-tests
+
+Write a component test next to the view.
+
+After the component file exists.
+
+Write a React test for this intent.
+Intent:
+{{intent}}
+Prior:
+{{prior}}

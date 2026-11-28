@@ -1,0 +1,20 @@
+---
+description: Write an OpenAPI contract for the service.
+alwaysApply: false
+---
+
+<!--
+SPDX-License-Identifier: Apache-2.0
+Copyright 2026 Krishna Das
+See NOTICE at the repository root.
+-->
+
+# api-contract
+
+After the architecture note exists and before construction starts.
+
+Write the OpenAPI contract for this intent.
+Intent:
+{{intent}}
+Prior:
+{{prior}}

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "command": "node .dlc/engine.mjs --tool cursor",
+        "failClosed": true
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "node .dlc/engine.mjs --tool cursor",
+        "failClosed": true
+      }
+    ]
+  }
+}

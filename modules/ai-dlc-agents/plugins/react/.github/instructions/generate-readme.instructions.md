@@ -1,0 +1,21 @@
+---
+applyTo: "**/*.{ts,tsx,js,jsx,md}"
+---
+
+<!--
+SPDX-License-Identifier: Apache-2.0
+Copyright 2026 Krishna Das
+See NOTICE at the repository root.
+-->
+
+# generate-readme
+
+Write the project README.
+
+After the review, when the reader still needs a front page.
+
+Write the README for this React intent.
+Intent:
+{{intent}}
+Prior:
+{{prior}}
