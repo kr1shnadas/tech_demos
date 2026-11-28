@@ -8,26 +8,57 @@ See NOTICE at the repository root.
 
 A team asked a chat window for a service and got a pile of files nobody had agreed to. The intent was still a sentence, the domain was a guess, and the diff landed with no record of who accepted it. This module is the lifecycle I put in front of that work. You describe the skills and the agents that fit the business, and a workflow runs them through the AI-DLC phases: inception, construction and operations. A person approves the gate between phases. Every step is appended to an audit log.
 
-The default model provider is an offline mock. The demo and the tests need no API key. An OpenAI-compatible HTTP adapter is there for a real endpoint, configured with environment variables.
+The coding tool is the model. You do not put an API key in this kit. `pnpm dlc init` writes the skills, the subagents, the phase commands and the guardrails into the tool's own files. A shared Node script, `.dlc/engine.mjs`, is what the tool's hook runs. It blocks writes outside the active phase, blocks a short list of risky shell commands, refuses construction until inception is approved, and appends every call to `.dlc/audit.jsonl`. The offline mock and the OpenAI-compatible HTTP adapter are still in the library for the demo and the tests. They are not required once a coding tool is driving the work.
 
 ```mermaid
 flowchart LR
-  file["YAML or JSON config"] --> loader["Config loader"]
-  loader --> skills["Skill registry"]
-  loader --> agents["Agent registry"]
-  loader --> workflows["Workflows"]
-  orch["Orchestrator"] --> skills
-  orch --> agents
-  orch --> provider["Model provider"]
-  provider --> mock["Mock provider"]
-  provider --> http["OpenAI-compatible adapter"]
-  orch --> guard["Path guard"]
-  orch --> audit["Append-only audit log"]
-  orch --> gate{"Approval gate"}
-  gate -->|approved| orch
+  config["YAML or JSON config"] --> render["pnpm dlc init"]
+  render --> claude["Claude Code files"]
+  render --> cursor["Cursor files"]
+  render --> copilot["Copilot files"]
+  render --> codex["Codex files"]
+  claude --> hook[".dlc/engine.mjs"]
+  cursor --> hook
+  copilot --> hook
+  hook --> state[".dlc/state.json"]
+  hook --> audit[".dlc/audit.jsonl"]
+  mcp["MCP server"] --> state
+  mcp --> audit
 ```
 
-Inception turns an intent into units of work. Construction designs the domain and writes code and tests. Operations reviews what was written. The run pauses at a gate and does not enter the next phase until a person approves it.
+Inception turns an intent into units of work. Construction writes code and tests. Operations reviews what was written. A person approves a gated phase with `pnpm dlc approve` before the next phase can write.
+
+## Install into a coding tool
+
+From this directory, or from a project that depends on the package:
+
+```bash
+pnpm dlc init --tool claude --stack react --profile regulated
+pnpm dlc init --tool all --stack nestjs --profile startup
+pnpm dlc approve --phase inception --actor ada
+```
+
+`--tool` is `claude`, `cursor`, `copilot`, `codex`, or `all`. `--stack` is `nestjs` or `react`. `--profile` is `startup` or `regulated`. `--out` chooses the directory. The default is the working directory. The command does not write to your home directory.
+
+Shipped copies, so you can install without running the command, are `plugins/nestjs/` and `plugins/react/`. Both use the startup profile. Copy the tree into the project you are opening. For the regulated profile, run the command.
+
+| Tool | What gets written | What the hook enforces | What it does not enforce |
+| --- | --- | --- | --- |
+| Claude Code | `.claude-plugin/plugin.json`, `.claude/skills/*/SKILL.md`, `.claude/agents/*.md`, `.claude/commands/{inception,construction,operations}.md`, `.claude/settings.json`, `.mcp.json` | Path prefix, risky shell, phase gate, audit. `PreToolUse` runs `.dlc/engine.mjs`. | Nothing in that list. A person can still edit `.dlc/state.json` by hand. |
+| Cursor | `.cursor/rules/*.mdc`, `.cursor/commands/*.md`, `.cursor/hooks.json`, `.cursor/mcp.json` | The same four checks. `preToolUse` and `beforeShellExecution` return `permission: deny`. `failClosed` is set, so a hook that crashes blocks the action. | `preToolUse` does not enforce `ask`. Tab completions are not covered. |
+| GitHub Copilot | `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md`, `.github/prompts/*.prompt.md`, `.github/agents/*.md`, `.github/hooks/dlc.json` | On Copilot CLI and the cloud agent, `preToolUse` denies the call and the audit line is written. | Copilot chat in an editor may not run repository hooks. There the same text is instructions only. VS Code hook support is a preview and can differ. |
+| Codex | `AGENTS.md`, `.codex/config.toml` | `sandbox_mode = "workspace-write"` keeps writes in the workspace. `approval_policy = "on-request"` asks before a command leaves the sandbox. The optional MCP server can report phase state if Codex calls it. | No project hook runs the guard. Phase path prefixes and the inception gate are instructions, not a block. The audit log is not written unless something calls the script or the MCP tool. |
+
+`pnpm dlc mcp` speaks MCP on stdin and stdout. Tools: `dlc_status`, `dlc_approve`, `dlc_audit`. Claude Code, Cursor, and Codex get a config snippet that launches `.dlc/mcp.mjs`. Copilot's hook is the enforcement path there. The MCP server does not call a model.
+
+Skill packs:
+
+| Stack | Workflow | Construction skills | Write prefixes |
+| --- | --- | --- | --- |
+| `nestjs` | `nestjs-crud` | `domain-model`, `generate-nest-module`, `generate-tests` | `src`, `test` |
+| `react` | `react-ui` | `component-model`, `generate-react-view`, `generate-react-tests` | `src`, `test` |
+
+Both packs use `requirements-to-stories` in inception and `review-diff` in operations. Inception writes under `docs`. The analyst does not receive a shell tool in the Claude Code subagent file. The builder does.
 
 ## Setup
 
@@ -225,6 +256,10 @@ Environment variables: `DLC_PROFILE`, `DLC_PROVIDER`, `DLC_PROVIDER_BASE_URL`, `
 The audit entry is `{ seq, at, actor, action, runId, workflow, phase?, skill?, inputHash, outputHash }`. `actor` is who did it: the person who started or approved, or the agent that ran a skill. `action` is what happened (`run.start`, `phase.start`, `skill.invoke`, `file.write`, `tool.list_files`, `tool.read_file`, `phase.awaiting_approval`, `phase.approved`, `phase.rejected`, `phase.completed`, `run.completed`, `run.failed`). `at` is when. The hashes are SHA-256 of the input and the output. The log has no update and no delete.
 
 ## Design
+
+The config file is the source of truth. The adapters only render it. A regulated profile forces `approvalGate` on every phase in `.dlc/policy.json`, including a phase the workflow marked off. The hook reads that file. It does not trust the model to remember the gate.
+
+The orchestrator in the library is the same idea for a process that calls a model itself. The demo still uses the mock provider so `pnpm demo` finishes with no key. Once you install the kit into a coding tool, that tool is the model and the hook is the gate. The HTTP adapter stays available for a project that wants to call a chat endpoint directly.
 
 The phases are fixed. Inception, construction, operations, in that order. A workflow that skips one is a different process, and I did not want a config that looks like AI-DLC and then quietly drops the review. The check is in the schema, so a bad file fails before a run starts.
 

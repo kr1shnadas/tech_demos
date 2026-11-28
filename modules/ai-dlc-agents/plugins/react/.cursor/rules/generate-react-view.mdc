@@ -1,0 +1,20 @@
+---
+description: Write a React component for the agreed model.
+alwaysApply: false
+---
+
+<!--
+SPDX-License-Identifier: Apache-2.0
+Copyright 2026 Krishna Das
+See NOTICE at the repository root.
+-->
+
+# generate-react-view
+
+When the component model is agreed and the view should be written.
+
+Write the React view for this intent.
+Intent:
+{{intent}}
+Prior:
+{{prior}}

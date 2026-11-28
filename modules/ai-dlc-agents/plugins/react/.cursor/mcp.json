@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "dlc": {
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/.dlc/mcp.mjs"
+      ]
+    }
+  }
+}

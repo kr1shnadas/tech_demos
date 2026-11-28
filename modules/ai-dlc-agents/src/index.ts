@@ -31,6 +31,9 @@ export {
 } from "./config/kit-config.js";
 export { loadEnvFile, loadKitConfig, type LoadOptions } from "./config/load-config.js";
 export { assertMatchesSchema } from "./config/match-schema.js";
+export { renderInstall, toolNames as installTools, type ToolName as InstallTool } from "./adapters/render.js";
+export { freshState, policyFromConfig } from "./guard/policy.js";
+export { isStackName, loadStack, stackFile, stackNames, type StackName } from "./stacks/catalog.js";
 export { createProvider } from "./provider/create.js";
 export { MockProvider } from "./provider/mock.js";
 export { OpenAiCompatibleProvider, type OpenAiCompatibleOptions } from "./provider/openai-compatible.js";

@@ -1,0 +1,23 @@
+---
+description: AI-DLC phases, path guardrails, and approval gates
+alwaysApply: true
+---
+
+<!--
+SPDX-License-Identifier: Apache-2.0
+Copyright 2026 Krishna Das
+See NOTICE at the repository root.
+-->
+
+Stack: nestjs. Profile: startup. Workflow: nestjs-crud.
+
+The coding tool is the model. This kit does not call a model API.
+
+- inception (analyst, approval gate): requirements-to-stories. Writes: docs.
+- construction (builder, approval gate): domain-model, generate-nest-module, generate-tests. Writes: src, test.
+- operations (reviewer, no gate): review-diff. Writes: docs.
+
+Phase state is `.dlc/state.json`. The audit log is `.dlc/audit.jsonl`.
+
+
+Hooks in `.cursor/hooks.json` deny a write outside the active phase, a risky shell command, and construction before inception is approved. `failClosed` is set, so a broken hook blocks the action instead of allowing it.

@@ -8,6 +8,7 @@
 # Regulated stops after every phase, including operations.
 
 profile: startup
+stack: nestjs
 outputRoot: output
 provider:
   kind: mock

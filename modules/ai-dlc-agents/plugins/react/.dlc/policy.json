@@ -1,0 +1,43 @@
+{
+  "profile": "startup",
+  "stack": "react",
+  "workflow": "react-ui",
+  "phases": [
+    {
+      "name": "inception",
+      "agent": "analyst",
+      "skills": [
+        "requirements-to-stories"
+      ],
+      "approvalGate": true,
+      "allowedPaths": [
+        "docs"
+      ]
+    },
+    {
+      "name": "construction",
+      "agent": "builder",
+      "skills": [
+        "component-model",
+        "generate-react-view",
+        "generate-react-tests"
+      ],
+      "approvalGate": true,
+      "allowedPaths": [
+        "src",
+        "test"
+      ]
+    },
+    {
+      "name": "operations",
+      "agent": "reviewer",
+      "skills": [
+        "review-diff"
+      ],
+      "approvalGate": false,
+      "allowedPaths": [
+        "docs"
+      ]
+    }
+  ]
+}

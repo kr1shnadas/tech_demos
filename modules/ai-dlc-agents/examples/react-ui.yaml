@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Krishna Das
+# See NOTICE at the repository root.
+
+# A React UI workflow. Inception turns an intent into units of work.
+# Construction designs the view and writes the component and a test.
+# Operations reviews the files. Startup stops for a person after the first two phases.
+# Regulated stops after every phase, including operations.
+
+profile: startup
+stack: react
+outputRoot: output
+provider:
+  kind: mock
+  modelId: mock-deterministic
+  baseUrl: http://127.0.0.1:8080/v1
+  apiKeyEnv: DLC_PROVIDER_API_KEY
+  timeoutMs: 30000
+health:
+  livenessPath: /health/live
+  readinessPath: /health/ready
+profiles:
+  regulated:
+    description: Audit every step and require a person to approve each phase.
+    auditLogging: true
+    approval: every-phase
+  startup:
+    description: Keep an audit log and stop only where the workflow asks for a person.
+    auditLogging: true
+    approval: as-configured
+skills:
+  - name: requirements-to-stories
+    description: Turn an intent into units of work for a React view.
+    whenToUse: At the start, when the screen is still a sentence.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [entity, units]
+      properties:
+        entity:
+          type: string
+        units:
+          type: array
+    promptTemplate: |
+      Split the intent into units of work for a React view.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: []
+  - name: component-model
+    description: Name the component, its props, and the states the screen can be in.
+    whenToUse: After the units of work exist and before any component file is written.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [component, props]
+      properties:
+        component:
+          type: string
+        props:
+          type: array
+    promptTemplate: |
+      Describe the React component for this intent.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: []
+  - name: generate-react-view
+    description: Write a React component for the agreed model.
+    whenToUse: When the component model is agreed and the view should be written.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [component, files]
+      properties:
+        component:
+          type: string
+        files:
+          type: array
+    promptTemplate: |
+      Write the React view for this intent.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: [write_file]
+  - name: generate-react-tests
+    description: Write a component test next to the view.
+    whenToUse: After the component file exists.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [component, files]
+      properties:
+        component:
+          type: string
+        files:
+          type: array
+    promptTemplate: |
+      Write a React test for this intent.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: [write_file]
+  - name: review-diff
+    description: List the written files and record a review note.
+    whenToUse: Before the view is treated as ready to ship.
+    inputSchema:
+      type: object
+      required: [intent, prior]
+      properties:
+        intent:
+          type: string
+        prior:
+          type: object
+    outputSchema:
+      type: object
+      required: [verdict, files]
+      properties:
+        verdict:
+          type: string
+        files:
+          type: array
+    promptTemplate: |
+      Review the React files written for this intent.
+      Intent:
+      {{intent}}
+      Prior:
+      {{prior}}
+    allowedTools: [write_file, list_files]
+agents:
+  - name: analyst
+    role: Analyst
+    provider: mock
+    modelId: mock-deterministic
+    systemPrompt: You turn an intent into units of work for a React view. You do not write components.
+    skills: [requirements-to-stories]
+    guardrails:
+      allowedPaths: [docs]
+      maxTokens: 2048
+      maxSteps: 4
+  - name: builder
+    role: Builder
+    provider: mock
+    modelId: mock-deterministic
+    systemPrompt: You design the component and write the view and its test inside the sandbox.
+    skills: [component-model, generate-react-view, generate-react-tests]
+    guardrails:
+      allowedPaths: [src, test]
+      maxTokens: 8192
+      maxSteps: 24
+  - name: reviewer
+    role: Reviewer
+    provider: mock
+    modelId: mock-deterministic
+    systemPrompt: You list the files in the sandbox and write a short review. You do not change the view.
+    skills: [review-diff]
+    guardrails:
+      allowedPaths: [docs]
+      maxTokens: 2048
+      maxSteps: 8
+workflows:
+  - name: react-ui
+    description: Inception, construction and operations for a React view.
+    outputDir: react-ui
+    phases:
+      - phase: inception
+        agent: analyst
+        skills: [requirements-to-stories]
+        approvalGate: true
+      - phase: construction
+        agent: builder
+        skills: [component-model, generate-react-view, generate-react-tests]
+        approvalGate: true
+      - phase: operations
+        agent: reviewer
+        skills: [review-diff]
+        approvalGate: false

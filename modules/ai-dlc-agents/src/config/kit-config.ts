@@ -137,6 +137,7 @@ const healthSchema = z
 export const kitSchema = z
   .object({
     profile: nameSchema,
+    stack: nameSchema.optional(),
     profiles: z.record(nameSchema, profileSchema),
     skills: z.array(skillSchema).max(40),
     agents: z.array(agentSchema).max(20),
@@ -153,6 +154,7 @@ export const kitSchema = z
 const documentSchema = z
   .object({
     profile: nameSchema.optional(),
+    stack: nameSchema.optional(),
     profiles: z.record(nameSchema, profileSchema).optional(),
     skills: z.array(skillSchema).max(40).optional(),
     agents: z.array(agentSchema).max(20).optional(),
@@ -181,6 +183,7 @@ export type KitConfig = z.infer<typeof kitSchema>;
 
 export interface KitDocument {
   profile?: string;
+  stack?: string;
   profiles?: Record<string, ProfileSpec>;
   skills?: SkillSpec[];
   agents?: AgentSpec[];
@@ -235,6 +238,7 @@ export function defineKitConfig(overrides: unknown = {}): KitConfig {
   }
   const merged: KitConfig = {
     profile: document.profile ?? defaultKitConfig.profile,
+    ...(document.stack ? { stack: document.stack } : {}),
     profiles: { ...defaultKitConfig.profiles, ...document.profiles },
     skills: document.skills ?? [],
     agents: document.agents ?? [],

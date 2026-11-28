@@ -1,0 +1,43 @@
+{
+  "profile": "startup",
+  "stack": "nestjs",
+  "workflow": "nestjs-crud",
+  "phases": [
+    {
+      "name": "inception",
+      "agent": "analyst",
+      "skills": [
+        "requirements-to-stories"
+      ],
+      "approvalGate": true,
+      "allowedPaths": [
+        "docs"
+      ]
+    },
+    {
+      "name": "construction",
+      "agent": "builder",
+      "skills": [
+        "domain-model",
+        "generate-nest-module",
+        "generate-tests"
+      ],
+      "approvalGate": true,
+      "allowedPaths": [
+        "src",
+        "test"
+      ]
+    },
+    {
+      "name": "operations",
+      "agent": "reviewer",
+      "skills": [
+        "review-diff"
+      ],
+      "approvalGate": false,
+      "allowedPaths": [
+        "docs"
+      ]
+    }
+  ]
+}
