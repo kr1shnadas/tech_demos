@@ -8,6 +8,7 @@ I add modules over time as I extract and polish patterns from real projects, so 
 
 ## Modules
 
+- [S3 file storage](modules/file-storage-s3/) — private bucket, presigned upload and download, optional image handling
 - [Authentication and role-based access](modules/auth-rbac/) — OIDC/JWT sign-in and role checks for NestJS, React and Angular
 - [Deployment templates](modules/deploy-templates/) — Docker, GitHub Actions and Terraform for a NestJS service on ECS Fargate
 - [Kafka event streaming](modules/kafka-event-stream/) — transactional outbox, idempotent consumers, retry topics and a dead-letter queue on Kafka
@@ -18,7 +19,6 @@ I add modules over time as I extract and polish patterns from real projects, so 
 
 ## Planned modules
 
-- File storage on S3
 - Search
 - GxP audit trail
 - Electronic signatures
