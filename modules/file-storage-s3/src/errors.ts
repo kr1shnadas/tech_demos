@@ -26,6 +26,13 @@ export class NotFoundError extends Error {
   }
 }
 
+export class ForbiddenError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ForbiddenError";
+  }
+}
+
 export const authorCredit = {
   name: "Krishna Das",
   email: "7599778+kr1shnadas@users.noreply.github.com",

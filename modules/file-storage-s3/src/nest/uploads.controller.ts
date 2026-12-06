@@ -10,47 +10,55 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   Inject,
   NotFoundException,
   Post,
   Query,
+  UsePipes,
 } from "@nestjs/common";
-import { NotFoundError, RequestError } from "../errors.js";
+import { ForbiddenError, NotFoundError, RequestError } from "../errors.js";
 import type { FileService } from "../storage/file-service.js";
+import { CompleteBody, KeyQuery, ListQuery, UploadBody } from "./uploads.dto.js";
 import { FILE_SERVICE } from "./tokens.js";
+import { DtoPipe, storageValidationPipe } from "./validation.js";
 
 @Controller()
+@UsePipes(storageValidationPipe)
 export class UploadsController {
   constructor(@Inject(FILE_SERVICE) private readonly files: FileService) {}
 
+  @Get("api/limits")
+  limits() {
+    return this.files.limits();
+  }
+
   @Post("api/uploads")
   @HttpCode(201)
-  async requestUpload(@Body() body: unknown) {
-    const input = readUpload(body);
+  async requestUpload(@Body(new DtoPipe(UploadBody)) body: UploadBody) {
     try {
-      return await this.files.requestUpload(input);
+      return await this.files.requestUpload(body);
     } catch (error) {
       rethrow(error);
     }
   }
 
   @Post("api/uploads/complete")
-  async complete(@Body() body: unknown) {
-    const key = readKey(body);
+  @HttpCode(200)
+  async complete(@Body(new DtoPipe(CompleteBody)) body: CompleteBody) {
     try {
-      return await this.files.completeUpload(key);
+      return await this.files.completeUpload(body.key);
     } catch (error) {
       rethrow(error);
     }
   }
 
   @Get("api/downloads")
-  async download(@Query("key") key: string | undefined) {
-    if (!key?.trim()) throw new BadRequestException("key is required.");
+  async download(@Query(new DtoPipe(KeyQuery)) query: KeyQuery) {
     try {
-      return await this.files.requestDownload(key.trim());
+      return await this.files.requestDownload(query.key);
     } catch (error) {
       rethrow(error);
     }
@@ -58,19 +66,18 @@ export class UploadsController {
 
   @Delete("api/objects")
   @HttpCode(204)
-  async remove(@Query("key") key: string | undefined) {
-    if (!key?.trim()) throw new BadRequestException("key is required.");
+  async remove(@Query(new DtoPipe(KeyQuery)) query: KeyQuery) {
     try {
-      await this.files.remove(key.trim());
+      await this.files.remove(query.key);
     } catch (error) {
       rethrow(error);
     }
   }
 
   @Get("api/objects")
-  async list(@Query("prefix") prefix: string | undefined) {
+  async list(@Query(new DtoPipe(ListQuery)) query: ListQuery) {
     try {
-      return { objects: await this.files.list(prefix) };
+      return await this.files.list(query.prefix, query.continuationToken);
     } catch (error) {
       rethrow(error);
     }
@@ -82,34 +89,9 @@ export class UploadsController {
   }
 }
 
-function readUpload(body: unknown): { fileName: string; contentType: string; byteSize: number } {
-  const record = objectBody(body);
-  const fileName = readString(record.fileName, "fileName");
-  const contentType = readString(record.contentType, "contentType");
-  if (typeof record.byteSize !== "number" || !Number.isInteger(record.byteSize)) {
-    throw new BadRequestException("byteSize must be an integer.");
-  }
-  return { fileName, contentType, byteSize: record.byteSize };
-}
-
-function readKey(body: unknown): string {
-  return readString(objectBody(body).key, "key");
-}
-
-function objectBody(body: unknown): Record<string, unknown> {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    throw new BadRequestException("body must be an object.");
-  }
-  return body as Record<string, unknown>;
-}
-
-function readString(value: unknown, label: string): string {
-  if (typeof value !== "string" || !value.trim()) throw new BadRequestException(`${label} is required.`);
-  return value.trim();
-}
-
 function rethrow(error: unknown): never {
   if (error instanceof NotFoundError) throw new NotFoundException(error.message);
+  if (error instanceof ForbiddenError) throw new ForbiddenException(error.message);
   if (error instanceof RequestError) throw new BadRequestException(error.message);
   throw error;
 }

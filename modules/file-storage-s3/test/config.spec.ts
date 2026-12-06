@@ -35,6 +35,28 @@ describe("storage config", () => {
     expect(() => defineStorageConfig({ allowedMimeTypes: ["image/png", "image/png"] })).toThrow(/twice/);
   });
 
+  it("rejects a path-style contradiction, a path on the endpoint, and an active type", () => {
+    expect(() => defineStorageConfig({ endpoint: "http://127.0.0.1:9000", forcePathStyle: false })).toThrow(/forcePathStyle/);
+    expect(() => defineStorageConfig({ endpoint: "http://127.0.0.1:9000/files" })).toThrow(/origin/);
+    expect(() => defineStorageConfig({ allowedMimeTypes: ["image/svg+xml"] })).toThrow(/will not store/);
+    expect(() => defineStorageConfig({ allowedMimeTypes: ["text/html"] })).toThrow(/will not store/);
+    expect(() => defineStorageConfig({ uploadUrlTtlSeconds: 10 })).toThrow(/uploadUrlTtlSeconds/);
+  });
+
+  it("reads numbers and booleans from strings", () => {
+    const disabled = loadStorageConfig({
+      STORAGE_IMAGES: "false",
+      STORAGE_FORCE_PATH_STYLE: "0",
+      STORAGE_MAX_BYTES: "2048",
+    });
+    expect(disabled.images.enabled).toBe(false);
+    expect(disabled.forcePathStyle).toBe(false);
+    expect(disabled.maxBytes).toBe(2048);
+    expect(() => loadStorageConfig({ STORAGE_MAX_BYTES: "10.5" })).toThrow(/integer/);
+    expect(() => loadStorageConfig({ STORAGE_IMAGES: "yes" })).toThrow(/true or false/);
+    expect(() => loadStorageConfig({ STORAGE_MAX_BYTES: "999999999999999999999" })).toThrow(/integer/);
+  });
+
   it("reads the environment", () => {
     const config = loadStorageConfig({
       STORAGE_BUCKET: "study-files",

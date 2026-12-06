@@ -19,11 +19,10 @@ An optional image step runs on confirm. It resizes the picture, writes a WebP th
 From this directory, with Node.js 20 or newer and Docker:
 
 ```bash
-docker compose up -d --wait
 pnpm demo
 ```
 
-`pnpm demo` starts MinIO if it is not already up, then the API and the page.
+`pnpm demo` waits until MinIO is healthy, creates the bucket, then starts the API and the page.
 
 | Process | URL |
 | --- | --- |
@@ -32,7 +31,7 @@ pnpm demo
 | MinIO API | http://127.0.0.1:9000 |
 | MinIO console | http://127.0.0.1:9001 |
 
-The console user is `minio` / `minio12345`. The bucket is `files`. Copy `.env.example` to `.env` in this directory when you want a different bucket or a real AWS endpoint. Values already set in the environment win over the file.
+The console user is `minio` / `minio12345`. The bucket is `files`. The compose file uses `pgsty/silo`, a public S3-compatible server image, because the community image is no longer on a public registry. Copy `.env.example` to `.env` in this directory when you want a different bucket or a real AWS endpoint. Values already set in the environment win over the file.
 
 From the repository root:
 
@@ -71,7 +70,7 @@ To use the module in a different repository, copy `modules/file-storage-s3` and 
 
 ### Local MinIO
 
-`docker compose up -d --wait` creates the bucket and a CORS rule for `http://127.0.0.1:5173` and `http://localhost:5173`. The API then signs URLs against `http://127.0.0.1:9000` with path-style addressing.
+`pnpm demo` waits until the server is healthy, then `deploy/bootstrap.ts` creates the bucket and sets a CORS rule for `http://127.0.0.1:5173` and `http://localhost:5173`. The API then signs URLs against `http://127.0.0.1:9000` with path-style addressing.
 
 ```ts
 import { Module } from "@nestjs/common";
@@ -94,11 +93,11 @@ const app = await NestFactory.create(AppModule, { logger: false });
 await app.listen(3000);
 ```
 
-`POST /api/uploads` takes `{ fileName, contentType, byteSize }` and returns `{ key, url, headers, expiresAt }`. The browser PUTs the bytes to `url` with `headers`. `POST /api/uploads/complete` takes `{ key }`, heads the object, and rejects a size or a type outside the config. `GET /api/downloads?key=` returns a download URL. `GET /api/objects?prefix=` lists keys under the configured prefix. `DELETE /api/objects?key=` removes the object and its thumbnail when one exists.
+`GET /api/limits` returns the size cap and the media types the page should enforce. `POST /api/uploads` takes `{ fileName, contentType, byteSize }` and returns `{ key, url, method, fields, headers, expiresAt }`. The browser POSTs a form to `url`: every field from `fields`, then the file last. `headers` stays empty, because the signature lives in the form. `POST /api/uploads/complete` takes `{ key }`, heads the object, compares the leading bytes with the declared type, and deletes the object when the size, the type, or the bytes are outside the rules. `GET /api/downloads?key=` returns a download URL that asks the browser to save the file. `GET /api/objects?prefix=&continuationToken=` lists at most 100 keys under the configured prefix. `DELETE /api/objects?key=` removes the object and its thumbnail when one exists.
 
 ### Real AWS
 
-Leave `endpoint` unset. Set `STORAGE_BUCKET`, `STORAGE_REGION`, and the usual AWS credential chain (or `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY`). `forcePathStyle` stays false. Apply `infra/` so the bucket is private, encrypted, and limited to the key prefix. Point `uploader_origins` at the page origin so the browser can PUT.
+Leave `endpoint` unset. Set `STORAGE_BUCKET`, `STORAGE_REGION`, and the usual AWS credential chain (or `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY`). `forcePathStyle` stays false. An endpoint override, used for MinIO, requires path-style addressing and must be an origin with no path. Apply `infra/` so the bucket is private, encrypted, and limited to the key prefix. Point `uploader_origins` at the page origin so the browser can upload.
 
 ```bash
 terraform -chdir=infra init
@@ -130,19 +129,19 @@ Environment variables: `STORAGE_BUCKET`, `STORAGE_REGION`, `STORAGE_ENDPOINT`, `
 
 ## Architecture
 
-The bucket stays private. A presigned URL is a capability for one object, one method, and a few minutes. The API never holds the bytes of a normal upload, so a large file does not occupy a request worker. The trade-off is two checks: one before the signature, and one after the object exists, because the browser could still send a different body if the signature did not pin the headers. This module signs `Content-Type` and `Content-Length`. Confirm then heads the object and deletes it when the stored type is not on the list or the size is over the limit.
+The bucket stays private. A presigned POST is a capability for one object, one media type, one exact length, and a few minutes. A plain PUT signature cannot pin the length: that header is not part of the signature, so a caller could upload a different body. The form policy rejects that upload before the object is stored. The API still does not hold the bytes of a normal upload, so a large file does not occupy a request worker. Confirm is the second check. It heads the object, reads a short prefix of the body, and deletes the object when the stored type, the size, or the leading bytes disagree. The download URL sets `Content-Disposition` to `attachment` so the browser saves the file.
 
-Keys are not the caller's path. `buildObjectKey` keeps a year and a month, a random id, and a stem made of letters and digits. That stops a name with `..` from addressing another prefix. List and download refuse a key that does not start with the configured prefix.
+Keys are not the caller's path. `buildObjectKey` keeps a year and a month, a random id, and a stem made of letters and digits. Confirm, download, delete, and list refuse a key that leaves the prefix, including a percent-encoded `..`. A key also has to match the shape this module issues. Active types such as HTML and SVG are rejected even if a caller asks for them.
 
-The image step is off by default. Turning it on means confirm downloads the object, resizes it, writes a thumbnail, and puts both back. That uses API time and memory, which is why it is a switch. PDF uploads skip it.
+The image step is off by default. Turning it on means confirm downloads the object (capped at the size limit and at a pixel limit), applies the orientation tag, resizes it, writes a WebP thumbnail under a different key, and stores both. A second confirm of the same object does not run that step again. A file that is not a picture returns a client error and is deleted. PDF uploads skip the step. That work uses API time and memory, which is why it is a switch.
 
-`infra/` blocks public access, turns versioning on, and encrypts with SSE-S3 or an optional KMS key. A lifecycle rule aborts unfinished multipart uploads and expires the `tmp` prefix. The IAM policy allows put, get, and delete only under the key prefix, and list only for that prefix. It does not grant `s3:*` on the account.
+`infra/` blocks public access, forces bucket-owner object ownership, turns versioning on, and encrypts with SSE-S3 or an optional KMS key. The KMS path sets the key id and a bucket key; SSE-S3 does not. A bucket policy denies any request that is not using TLS. A lifecycle rule aborts unfinished multipart uploads and expires the `tmp` prefix. The IAM policy allows put, get, and delete only under the key prefix, and list only on the bucket ARN when the prefix condition matches. It does not grant `s3:*` on the account.
 
-CORS on the bucket is for the page origin only. The API still checks the type and the size. CORS is not an authorization control.
+CORS on the bucket is for the page origin only, and it allows the form POST. The API still checks the type and the size. CORS is not an authorization control.
 
 ## Testing
 
-Unit tests cover the config, the key builder, the upload rules, and the image step. The S3 client test uses `aws-sdk-client-mock` for head and list, and signs a URL locally so it does not need a bucket. `test/minio.spec.ts` runs only when `docker info` succeeds.
+Unit tests cover the config, the key builder, the upload rules, the HTTP API, and the image step. The S3 client test uses `aws-sdk-client-mock` for head and list, and signs a URL locally so it does not need a bucket. `test/minio.spec.ts` uploads through a presigned form when `docker info` succeeds, and skips that suite when Docker is down.
 
 ```bash
 pnpm test

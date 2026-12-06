@@ -1,7 +1,7 @@
 [
   {
     "AllowedOrigin": ["http://127.0.0.1:5173", "http://localhost:5173"],
-    "AllowedMethod": ["GET", "PUT", "HEAD"],
+    "AllowedMethod": ["GET", "POST", "PUT", "HEAD"],
     "AllowedHeader": ["*"],
     "ExposeHeader": ["ETag"]
   }

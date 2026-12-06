@@ -7,6 +7,8 @@
 
 import sharp from "sharp";
 import type { ImageSettings } from "../config/storage-config.js";
+import { RequestError } from "../errors.js";
+import { normalizeMime } from "../keys/object-key.js";
 
 export interface PreparedImage {
   main: Buffer;
@@ -20,30 +22,42 @@ const formatByMime: Record<string, "jpeg" | "png" | "webp"> = {
   "image/webp": "webp",
 };
 
+/** Rejects pictures whose header claims more than 16 million pixels. */
+const pixelLimit = 16_000_000;
+
 /**
  * Resizes the picture, writes a WebP thumbnail, and drops camera metadata.
  * `rotate` applies the orientation tag and the default sharp output omits EXIF.
  */
 export async function prepareImage(input: Buffer, contentType: string, settings: ImageSettings): Promise<PreparedImage> {
-  const format = formatByMime[contentType.split(";")[0]?.trim().toLowerCase() ?? ""];
-  if (!format) throw new Error("image type is not supported by the pipeline.");
-  const fitted = {
-    width: settings.maxEdge,
-    height: settings.maxEdge,
-    fit: "inside" as const,
-    withoutEnlargement: true,
-  };
-  const main = await sharp(input, { failOn: "none" }).rotate().resize(fitted).toFormat(format).toBuffer();
-  const thumb = await sharp(input, { failOn: "none" })
-    .rotate()
-    .resize({ width: settings.thumbEdge, height: settings.thumbEdge, fit: "cover" })
-    .webp()
-    .toBuffer();
-  return { main, mainType: contentType.split(";")[0]?.trim().toLowerCase() ?? contentType, thumb };
+  const mime = normalizeMime(contentType);
+  const format = formatByMime[mime];
+  if (!format) throw new RequestError("image type is not supported by the pipeline.");
+  try {
+    const main = await sharp(input, { failOn: "error", limitInputPixels: pixelLimit, sequentialRead: true })
+      .rotate()
+      .resize({
+        width: settings.maxEdge,
+        height: settings.maxEdge,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .toFormat(format)
+      .toBuffer();
+    const thumb = await sharp(input, { failOn: "error", limitInputPixels: pixelLimit, sequentialRead: true })
+      .rotate()
+      .resize({ width: settings.thumbEdge, height: settings.thumbEdge, fit: "cover" })
+      .webp()
+      .toBuffer();
+    return { main, mainType: mime, thumb };
+  } catch (error) {
+    if (error instanceof RequestError) throw error;
+    throw new RequestError("image could not be read.");
+  }
 }
 
 export function isImageType(contentType: string): boolean {
-  return contentType.split(";")[0]?.trim().toLowerCase().startsWith("image/") ?? false;
+  return normalizeMime(contentType).startsWith("image/");
 }
 
 export const authorCredit = {

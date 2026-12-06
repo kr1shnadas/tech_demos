@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import { ConfigError } from "../errors.js";
+import { isBlockedMime, isSupportedMime } from "../keys/object-key.js";
 
 const mimeType = z.string().regex(/^[\w.+-]+\/[\w.+-]+$/, "must be a media type");
 
@@ -54,6 +55,20 @@ export const storageSchema = z
         code: z.ZodIssueCode.custom,
         path: ["accessKeyId"],
         message: "access key and secret must be set together.",
+      });
+    }
+    if (config.allowedMimeTypes.some((mime) => isBlockedMime(mime) || !isSupportedMime(mime))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["allowedMimeTypes"],
+        message: "includes a type this module will not store.",
+      });
+    }
+    if (config.endpoint && !isOrigin(config.endpoint)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endpoint"],
+        message: "must be an http origin without a path.",
       });
     }
   });
@@ -119,6 +134,23 @@ export function assertStorageConfig(config: unknown): StorageConfig {
     throw new ConfigError(`${path}: ${issue?.message ?? "invalid"}`);
   }
   return parsed.data;
+}
+
+function isOrigin(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint);
+    const pathName = url.pathname === "/" ? "" : url.pathname;
+    return (
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      !url.username &&
+      !url.password &&
+      pathName === "" &&
+      !url.search &&
+      !url.hash
+    );
+  } catch {
+    return false;
+  }
 }
 
 function defined<T extends object>(overrides: T): Partial<T> {

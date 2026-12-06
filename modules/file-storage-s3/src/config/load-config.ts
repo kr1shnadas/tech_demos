@@ -71,8 +71,10 @@ function present(value: string | undefined): value is string {
 
 function readInt(name: string, raw: string): number {
   const value = raw.trim();
-  if (!/^\d+$/.test(value)) throw new ConfigError(`${name} must be an integer.`);
-  return Number(value);
+  if (!/^[0-9]+$/.test(value)) throw new ConfigError(`${name} must be an integer.`);
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) throw new ConfigError(`${name} must be an integer.`);
+  return parsed;
 }
 
 function readBool(name: string, raw: string): boolean {

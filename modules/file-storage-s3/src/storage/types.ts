@@ -14,13 +14,16 @@ export interface PutTarget {
 
 export interface SignedRequest {
   url: string;
+  method: "POST" | "GET";
   headers: Record<string, string>;
+  fields?: Record<string, string>;
   expiresAt: string;
 }
 
 export interface ObjectHead {
   contentLength: number;
   contentType: string;
+  metadata: Record<string, string>;
 }
 
 export interface StoredObject {
@@ -29,14 +32,25 @@ export interface StoredObject {
   lastModified?: string;
 }
 
+export interface ListPage {
+  objects: StoredObject[];
+  continuationToken?: string;
+}
+
+export interface ListOptions {
+  continuationToken?: string;
+  maxKeys?: number;
+}
+
 export interface ObjectStore {
   presignPut(target: PutTarget): Promise<SignedRequest>;
   presignGet(key: string, ttlSeconds: number): Promise<SignedRequest>;
   head(key: string): Promise<ObjectHead | null>;
-  getBytes(key: string): Promise<Buffer>;
-  putBytes(key: string, body: Buffer, contentType: string): Promise<void>;
+  readPrefix(key: string, maxBytes: number): Promise<Buffer>;
+  getBytes(key: string, maxBytes: number): Promise<Buffer>;
+  putBytes(key: string, body: Buffer, contentType: string, metadata?: Record<string, string>): Promise<void>;
   delete(key: string): Promise<void>;
-  list(prefix: string): Promise<StoredObject[]>;
+  list(prefix: string, options?: ListOptions): Promise<ListPage>;
 }
 
 export const authorCredit = {

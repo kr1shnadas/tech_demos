@@ -16,7 +16,7 @@ export {
   type StorageConfigOverrides,
 } from "./config/storage-config.js";
 export { loadEnvFile, loadStorageConfig } from "./config/load-config.js";
-export { ConfigError, NotFoundError, RequestError } from "./errors.js";
+export { ConfigError, ForbiddenError, NotFoundError, RequestError } from "./errors.js";
 export {
   assertKeyInPrefix,
   buildObjectKey,

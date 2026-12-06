@@ -3,9 +3,10 @@
 # See NOTICE at the repository root.
 
 # From this directory: docker compose up -d --wait
+# pgsty/silo is a public S3-compatible server. The community image is no longer on a public registry.
 services:
   minio:
-    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+    image: pgsty/silo:RELEASE.2026-10-26T00-00-00Z
     command: ["server", "/data", "--console-address", ":9001"]
     ports:
       - "9000:9000"
@@ -18,20 +19,4 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
-
-  bootstrap:
-    image: minio/mc:RELEASE.2024-11-21T17-21-54Z
-    depends_on:
-      minio:
-        condition: service_healthy
-    volumes:
-      - ./deploy/cors.json:/cors.json:ro
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        set -eu
-        mc alias set local http://minio:9000 minio minio12345
-        mc mb -p local/files || true
-        mc anonymous set none local/files
-        mc cors set local/files /cors.json
-        echo ready
+      start_period: 5s

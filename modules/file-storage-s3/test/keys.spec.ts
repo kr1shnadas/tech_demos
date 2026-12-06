@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { assertKeyInPrefix, buildObjectKey, sanitizeStem } from "../src/keys/object-key.js";
+import { assertKeyInPrefix, assertObjectKey, buildObjectKey, contentDisposition, sanitizeStem, thumbKey } from "../src/keys/object-key.js";
 
 const now = new Date("2026-12-06T12:00:00.000Z");
 
@@ -38,7 +38,29 @@ describe("object keys", () => {
   it("rejects a key that leaves the prefix", () => {
     expect(() => assertKeyInPrefix("other/2026/12/id.pdf", "files")).toThrow(/outside the prefix/);
     expect(() => assertKeyInPrefix("files/../secret", "files")).toThrow(/not valid/);
-    expect(() => assertKeyInPrefix("files/2026/12/id.pdf", "files")).not.toThrow();
+    expect(() => assertKeyInPrefix("files/%2e%2e/secret", "files")).toThrow(/not valid/);
+    expect(() => assertKeyInPrefix("files-other/2026/12/id.pdf", "files")).toThrow(/outside the prefix/);
+    expect(() => assertObjectKey("files/2026/12/id.pdf", "files")).not.toThrow();
+    expect(() => assertObjectKey("files/not-issued", "files")).toThrow(/not valid/);
+  });
+
+  it("keeps unicode, long names, and a second extension out of the object path", () => {
+    expect(sanitizeStem("фото.png")).toBe("");
+    expect(sanitizeStem(`${"a".repeat(80)}.png`)).toHaveLength(40);
+    const key = buildObjectKey({
+      prefix: "files",
+      contentType: "image/jpeg",
+      fileName: "shell.php.jpg",
+      now,
+      id: "id1",
+    });
+    expect(key.endsWith(".jpg")).toBe(true);
+    expect(key.includes(".php")).toBe(false);
+    const thumb = thumbKey("files/2026/12/id1.jpg");
+    expect(thumb).toBe("files/2026/12/id1.thumb.webp");
+    expect(thumb).not.toBe("files/2026/12/id1.jpg");
+    expect(() => thumbKey("files/2026/12/id1")).toThrow(/collides/);
+    expect(contentDisposition('files/2026/12/id"\r\n.jpg')).toBe('attachment; filename="id_.jpg"');
   });
 });
 

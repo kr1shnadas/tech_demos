@@ -13,6 +13,7 @@ import { AppModule } from "./app.module.js";
 const config = loadStorageConfig();
 const port = readPort(process.env.PORT ?? "3000");
 const app = await NestFactory.create(AppModule.register(config), { logger: ["error", "warn"] });
+app.getHttpAdapter().getInstance().disable("x-powered-by");
 app.enableCors({ origin: ["http://127.0.0.1:5173", "http://localhost:5173"] });
 app.enableShutdownHooks();
 await app.listen(port, "0.0.0.0");

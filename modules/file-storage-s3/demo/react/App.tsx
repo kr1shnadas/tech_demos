@@ -5,70 +5,86 @@
  * See NOTICE at the repository root.
  */
 
-import { useEffect, useState } from "react";
-
-const MAX_BYTES = 10 * 1024 * 1024;
-const ALLOWED = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-
-interface StoredItem {
-  key: string;
-  size: number;
-}
-
-interface UploadGrant {
-  key: string;
-  url: string;
-  headers: Record<string, string>;
-}
+import { useEffect, useRef, useState } from "react";
+import { collectObjects, readLimits, type ListedObject } from "./list.js";
+import { postObject, type UploadFields } from "./upload.js";
 
 export function App() {
-  const [items, setItems] = useState<StoredItem[]>([]);
+  const [items, setItems] = useState<ListedObject[]>([]);
+  const [limits, setLimits] = useState<{ maxBytes: number; allowedMimeTypes: string[] } | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const abortRef = useRef<AbortController | null>(null);
 
   async function refresh() {
-    const response = await fetch("/api/objects");
-    const body = (await response.json()) as { objects: StoredItem[] };
-    setItems(body.objects);
+    const objects = await collectObjects(async (token) => {
+      const url = token ? `/api/objects?continuationToken=${encodeURIComponent(token)}` : "/api/objects";
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(await readError(response));
+      return (await response.json()) as { objects: ListedObject[]; continuationToken?: string };
+    });
+    setItems(objects);
   }
 
   useEffect(() => {
+    void fetch("/api/limits")
+      .then(async (response) => {
+        if (!response.ok) throw new Error(await readError(response));
+        setLimits(readLimits(await response.json()));
+      })
+      .catch((reason: unknown) => setError(messageOf(reason)));
     void refresh().catch((reason: unknown) => setError(messageOf(reason)));
+    return () => abortRef.current?.abort();
   }, []);
 
   async function onFile(file: File | undefined) {
     setError("");
-    if (!file) return;
-    if (!ALLOWED.includes(file.type)) {
+    if (!file || !limits) return;
+    if (!limits.allowedMimeTypes.includes(file.type)) {
       setError("That file type is not allowed.");
       return;
     }
-    if (file.size < 1 || file.size > MAX_BYTES) {
+    if (file.size < 1 || file.size > limits.maxBytes) {
       setError("That file is outside the size limit.");
       return;
     }
-    const grantResponse = await fetch("/api/uploads", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ fileName: file.name, contentType: file.type, byteSize: file.size }),
-    });
-    if (!grantResponse.ok) {
-      setError(await readError(grantResponse));
-      return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setProgress(0);
+    try {
+      const grantResponse = await fetch("/api/uploads", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ fileName: file.name, contentType: file.type, byteSize: file.size }),
+        signal: controller.signal,
+      });
+      if (!grantResponse.ok) {
+        setError(await readError(grantResponse));
+        return;
+      }
+      const grant = (await grantResponse.json()) as UploadFields & { key: string };
+      await postObject({
+        grant,
+        file,
+        fileName: file.name,
+        onProgress: setProgress,
+        signal: controller.signal,
+      });
+      const done = await fetch("/api/uploads/complete", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ key: grant.key }),
+        signal: controller.signal,
+      });
+      if (!done.ok) {
+        setError(await readError(done));
+        return;
+      }
+      await refresh();
+    } finally {
+      if (abortRef.current === controller) setProgress(null);
     }
-    const grant = (await grantResponse.json()) as UploadGrant;
-    await putFile(grant.url, file, grant.headers, setProgress);
-    const done = await fetch("/api/uploads/complete", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ key: grant.key }),
-    });
-    setProgress(null);
-    if (!done.ok) {
-      setError(await readError(done));
-      return;
-    }
-    await refresh();
   }
 
   async function download(key: string) {
@@ -95,10 +111,12 @@ export function App() {
       >
         <label>
           File
-          <input name="file" type="file" accept={ALLOWED.join(",")} />
+          <input name="file" type="file" accept={limits?.allowedMimeTypes.join(",") ?? ""} disabled={!limits} />
         </label>
         <p>
-          <button type="submit">Upload</button>
+          <button type="submit" disabled={!limits || progress !== null}>
+            Upload
+          </button>
         </p>
         {progress !== null ? <progress value={progress} max={100} /> : null}
         {error ? <p className="error">{error}</p> : null}
@@ -121,31 +139,11 @@ export function App() {
   );
 }
 
-function putFile(
-  url: string,
-  file: File,
-  headers: Record<string, string>,
-  onProgress: (value: number) => void,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open("PUT", url);
-    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
-    request.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
-    };
-    request.onload = () => {
-      if (request.status >= 200 && request.status < 300) resolve();
-      else reject(new Error(`upload failed with status ${request.status}.`));
-    };
-    request.onerror = () => reject(new Error("upload failed."));
-    request.send(file);
-  });
-}
-
 async function readError(response: Response): Promise<string> {
-  const body = (await response.json().catch(() => ({}))) as { message?: string };
-  return body.message ?? `request failed with status ${response.status}.`;
+  const body = (await response.json().catch(() => ({}))) as { message?: unknown };
+  if (Array.isArray(body.message)) return body.message.map(String).join(" ");
+  if (typeof body.message === "string" && body.message) return body.message;
+  return `request failed with status ${response.status}.`;
 }
 
 function messageOf(reason: unknown): string {

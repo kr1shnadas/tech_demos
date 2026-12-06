@@ -16,6 +16,6 @@
     "resolveJsonModule": true,
     "jsx": "react-jsx"
   },
-  "include": ["src/**/*.ts", "demo/**/*.ts", "demo/**/*.tsx", "test/**/*.ts", "vitest.config.ts"],
+  "include": ["src/**/*.ts", "demo/**/*.ts", "demo/**/*.tsx", "deploy/**/*.ts", "test/**/*.ts", "vitest.config.ts"],
   "exclude": ["dist", "node_modules"]
 }
